@@ -1,0 +1,339 @@
+``html
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>فرار از خانه | ESCAPE FROM HOME</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600;700;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; font-family: 'Vazirmatn', Tahoma, system-ui, sans-serif; }
+    html, body { width: 100vw; height: 100vh; margin: 0; padding: 0; overflow: hidden; background: radial-gradient(circle at 50% 25%, #16243b 0%, #090f1d 65%, #050811 100%); color: #f8fafc; }
+    #viewport-shell { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; background: linear-gradient(160deg, #0d1626 0%, #070c16 100%); }
+    #game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+    .glass { background: rgba(9, 15, 28, 0.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.14); }
+    #frost-vignette { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; transition: opacity 0.35s ease; background: radial-gradient(circle, rgba(186, 230, 253, 0) 48%, rgba(125, 211, 252, 0.42) 82%, rgba(56, 189, 248, 0.78) 100%); box-shadow: inset 0 0 110px rgba(186, 230, 253, 0.65); }
+    #danger-vignette { position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity 0.14s ease; background: radial-gradient(circle, rgba(220, 38, 38, 0) 52%, rgba(220, 38, 38, 0.62) 100%); }
+    #warm-vignette { position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0; transition: opacity 0.5s ease; background: radial-gradient(circle, rgba(251, 146, 60, 0) 58%, rgba(234, 88, 12, 0.22) 100%); }
+    #crosshair { position: fixed; top: 50%; left: 50%; width: 8px; height: 8px; border-radius: 9999px; background: rgba(255, 255, 255, 0.92); border: 1px solid rgba(15, 23, 42, 0.7); transform: translate(-50%, -50%); pointer-events: none; z-index: 12; transition: transform 0.1s ease, background-color 0.1s ease; }
+    #crosshair.active { transform: translate(-50%, -50%) scale(1.9); background: #f59e0b; }
+    #touch-controls { display: none; position: fixed; inset: 0; z-index: 25; pointer-events: none; }
+    @media (pointer: coarse) and (hover: none) { body.touch-enabled #touch-controls.active-touch { display: block; } }
+    .touch-el { pointer-events: auto; touch-action: none; }
+    @keyframes fadeBlack { from { opacity: 0; } to { opacity: 1; } }
+    .fade-in-black { animation: fadeBlack 0.9s ease forwards; }
+  </style>
+</head>
+<body>
+  <div id="viewport-shell"><canvas id="game-canvas"></canvas></div>
+  <div id="warm-vignette"></div>
+  <div id="frost-vignette"></div>
+  <div id="danger-vignette"></div>
+  <div id="crosshair" class="hidden"></div>
+  <div id="fps-badge" class="fixed top-3 left-3 z-50 px-3 py-1 rounded-lg bg-slate-950/85 border border-emerald-400/40 text-xs font-mono font-bold text-emerald-400 pointer-events-none">FPS: --</div>
+  <div id="diag-banner" class="hidden fixed bottom-3 left-3 right-3 z-50 glass rounded-2xl p-3 border border-amber-400/50 text-xs text-amber-200 flex items-center justify-between gap-3">
+    <span id="diag-text">حالت ایمن فعال است.</span>
+    <button id="btn-diag-close" class="px-2.5 py-1 rounded-lg bg-white/10 text-white font-bold">بستن</button>
+  </div>
+  <div id="toast-box" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center w-[92%] max-w-md pointer-events-none"></div>
+  <div id="interact-prompt" class="hidden fixed top-[57%] left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+    <div class="glass px-4 py-2 rounded-full flex items-center gap-2.5 border border-amber-400/50 shadow-xl">
+      <span class="w-7 h-7 rounded-full bg-amber-400 text-slate-950 font-black flex items-center justify-c
+
+enter text-sm">E</span>
+      <span id="interact-label" class="text-sm font-bold text-white">تعامل</span>
+    </div>
+  </div>
+  <div id="dialogue-box" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-xl text-center pointer-events-none">
+    <div class="glass px-6 py-3 rounded-2xl border border-red-400/50 shadow-2xl">
+      <div class="text-xs font-bold text-red-400 mb-1">دکتر مسعود پزشکیان</div>
+      <div id="dialogue-text" class="text-base md:text-lg font-bold text-white"></div>
+    </div>
+  </div>
+  <div id="main-menu" class="fixed inset-0 z-30 flex items-center justify-center p-4 md:p-8 bg-slate-950/55">
+    <div class="glass w-full max-w-4xl rounded-3xl p-6 md:p-10 border border-white/15 shadow-2xl grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+      <div class="md:col-span-7 space-y-4">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-bold"><span>❄️ شبیه‌ساز بقا و تعقیب سه‌بعدی</span></div>
+        <h1 class="text-4xl md:text-6xl font-black tracking-tight text-white">فرار از خانه</h1>
+        <p class="text-sm md:text-base font-bold text-amber-300 tracking-widest">ESCAPE FROM HOME</p>
+        <p class="text-sm text-slate-200 leading-relaxed">در یک خانه سرد ایرانی بیدار می‌شوید. کاپشن بپوشید، چای داغ بنوشید و بخاری پذیرایی را روشن کنید؛ اما حواستان باشد: پس از روشن‌شدن بخاری، کلید در یکی از اتاق‌ها ظاهر می‌شود و دکتر مسعود پزشکیان وارد خانه می‌شود!</p>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 text-xs text-slate-300">
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/10"><strong class="text-amber-300">WASD</strong> حرکت</div>
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/10"><strong class="text-amber-300">Shift</strong> دویدن</div>
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/10"><strong class="text-amber-300">E</strong> تعامل / کمد</div>
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/10"><strong class="text-amber-300">Mouse</strong> چرخش</div>
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/10"><strong class="text-amber-300">Space</strong> پرش</div>
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/10"><strong class="text-amber-300">ESC</strong> توقف</div>
+        </div>
+      </div>
+      <div class="md:col-span-5 flex flex-col gap-2.5">
+        <button id="btn-start" class="w-full py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow-lg transition">شروع بازی</button>
+        <button id="btn-continue" disabled class="w-full py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-700 disabled:opacity-40 font-bold text-sm border border-white/10 transition">ادامه بازی</button>
+        <button id="btn-levels" class="w-full py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-700 font-bold text-sm border border-white/10 transition">انتخاب مرحله و سختی</button>
+        <button id="btn-settings" class="w-full py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-700 font-bold text-sm border border-white/10 transition">تنظیمات صدا و گرافیک</button>
+        <button id="btn-records" class="w-full py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-700 font-bold text-sm border border-white/10 transition">رکوردها</button>
+        <button id="btn-mp" class="w-full py-3 rounded-2xl bg-sky-900/70 hover:bg-sky-800 text-sky-200 font-bold text-sm border border-sky-400/30 transition">چندنفره آنلاین</button>
+        <button id="btn-exit" class="w-full py-2.5 rounded-2xl bg-slate-950/70 hover:bg-red-950/70 text-slate-300 font-bold text-xs border border-white/10 transition">خروج</button>
+      </div>
+    </div>
+  </div>
+  <div id="hud" class="hidden fixed inset-0 z-20 p-4 md:p-6 flex flex-col justify-between pointer-events-none">
+    <div class="flex justify-between items-start gap-4">
+      <div class="glass rounded-2xl p-4 max-w-sm shadow-xl">
+        <div class="flex items-center gap-2 mb-1"><span class="w-2.5 h
+
+-2.5 rounded-full bg-amber-400"></span><span class="text-xs font-bold text-amber-300">مأموریت فعلی</span></div>
+        <p id="hud-mission" class="text-sm md:text-base font-bold text-white leading-snug">کاپشن بپوشید، چای بنوشید و بخاری پذیرایی را روشن کنید.</p>
+        <div class="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-xs text-slate-300">
+          <span>زمان: <strong id="hud-time" class="font-mono text-white">00:00</strong></span>
+          <span id="hud-diff" class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-bold">متوسط</span>
+          <span id="hud-preset" class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 font-mono">PERF</span>
+        </div>
+      </div>
+      <div class="flex flex-col items-end gap-2 mt-8 sm:mt-0">
+        <button id="btn-hud-pause" class="pointer-events-auto glass hover:bg-slate-800 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition"><span>توقف</span><span class="px-1.5 py-0.5 rounded bg-white/10 text-[10px]">ESC</span></button>
+        <div id="hud-mp-badge" class="hidden glass rounded-xl px-3 py-2 text-xs"><span class="text-emerald-400 font-bold">اتاق: </span><span id="hud-room-code" class="font-mono font-bold text-white">----</span></div>
+      </div>
+    </div>
+    <div class="flex flex-col md:flex-row justify-between items-stretch md:items-end gap-4">
+      <div class="glass rounded-2xl p-4 w-full md:w-80 shadow-xl">
+        <div class="flex justify-between items-center mb-1.5"><span class="text-xs font-bold text-sky-300">دمای بدن</span><span id="hud-temp" class="text-lg font-black font-mono text-sky-100">37.0°C</span></div>
+        <div class="w-full h-3 rounded-full bg-slate-950 overflow-hidden border border-white/10"><div id="hud-temp-bar" class="h-full bg-gradient-to-l from-orange-500 via-amber-400 to-sky-400 transition-all duration-200" style="width:100%"></div></div>
+        <div class="grid grid-cols-4 gap-1.5 mt-3 text-[11px] font-bold text-center">
+          <div id="badge-coat" class="py-1.5 rounded-lg bg-slate-900/90 text-slate-400 border border-white/5">کاپشن 0/3</div>
+          <div id="badge-tea" class="py-1.5 rounded-lg bg-slate-900/90 text-slate-400 border border-white/5">چای 0/2</div>
+          <div id="badge-heater" class="py-1.5 rounded-lg bg-slate-900/90 text-slate-400 border border-white/5">بخاری</div>
+          <div id="badge-key" class="py-1.5 rounded-lg bg-slate-900/90 text-slate-400 border border-white/5">کلید</div>
+        </div>
+      </div>
+      <div id="hud-proximity" class="hidden glass rounded-2xl p-3.5 border border-red-500/60 bg-red-950/65 w-full md:w-64">
+        <div class="flex justify-between items-center text-xs font-black text-red-300 mb-1.5"><span>⚠️ نزدیک‌شدن پزشکیان</span><span id="hud-dist" class="font-mono">--m</span></div>
+        <div class="w-full h-2.5 rounded-full bg-slate-950 overflow-hidden"><div id="hud-dist-bar" class="h-full bg-gradient-to-l from-red-600 to-amber-400 transition-all duration-100" style="width:0%"></div></div>
+      </div>
+      <div id="hud-hiding" class="hidden glass rounded-2xl p-3.5 border border-amber-400/60 bg-slate-950/80 w-full md:w-72">
+        <div class="flex justify-between items-center text-xs font-black text-amber-300 mb-1"><span id="hud-hide-state">در کمد مخفی شدید • E خروج</span><span id="hud-ai-mode" class="px-2 py-0.5 rounded bg-red-950/90 text-red-200 border border-red-500/30">جست‌وجو</span></div>
+        <div class="flex justify-between text-[11px] text-slate-300 mb-1"><span>فشار نفس / خطر لو رفتن</span><span id="hud-tension-pct" class="font-mono">0%</span></div>
+        <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden"><div id="hud-tension-bar" class="h-full bg-gradient-to-l from-red-500 via-amber-400 to-emerald-400 transition-all duration-150" style="width:0%"></div></div>
+      </div>
+    </div>
+  </div>
+  <div id="touch-controls">
+    <div id="joy-base" class="touch-el fixed bottom-6 right-6 w-28 h-28 rounded-full glass border border-white/25 flex items-center justify-center"><div id="joy-knob" class="w-11 h
+
+-11 rounded-full bg-amber-400/90 shadow-lg"></div></div>
+    <div class="fixed bottom-6 left-6 flex flex-col gap-2.5">
+      <button id="touch-e" class="touch-el w-14 h-14 rounded-full bg-amber-400 text-slate-950 font-black shadow-lg">E</button>
+      <button id="touch-jump" class="touch-el w-14 h-14 rounded-full glass font-bold text-xs">پرش</button>
+      <button id="touch-sprint" class="touch-el w-14 h-14 rounded-full glass font-bold text-xs">دویدن</button>
+    </div>
+  </div>
+  <div id="modal-levels" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/80">
+    <div class="glass w-full max-w-md rounded-3xl p-6 border border-white/15">
+      <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-black">انتخاب مرحله و درجه سختی</h2><button data-close="modal-levels" class="w-8 h-8 rounded-full bg-white/10">✕</button></div>
+      <div class="space-y-2.5">
+        <button data-diff="easy" class="diff-opt w-full p-3.5 rounded-2xl bg-slate-900/80 border border-white/10 text-right hover:border-emerald-400"><div class="font-black text-emerald-300">مرحله ۱ — زمستان ملایم (آسان)</div><div class="text-xs text-slate-300 mt-0.5">کاهش آهسته دما، سرعت تعقیب کمتر، زمان بیشتر</div></button>
+        <button data-diff="normal" class="diff-opt w-full p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400 text-right"><div class="font-black text-amber-300">مرحله ۲ — سرمای تهران (متوسط)</div><div class="text-xs text-slate-200 mt-0.5">سرمای متعادل، تعقیب هوشمند، تعادل منابع</div></button>
+        <button data-diff="hard" class="diff-opt w-full p-3.5 rounded-2xl bg-slate-900/80 border border-white/10 text-right hover:border-red-400"><div class="font-black text-red-300">مرحله ۳ — کولاک شدید (سخت)</div><div class="text-xs text-slate-300 mt-0.5">سرمای شدید، تعقیب سریع، نیاز به مدیریت دقیق</div></button>
+      </div>
+      <button id="btn-levels-play" class="w-full mt-4 py-3 rounded-xl bg-amber-400 text-slate-950 font-black">شروع با این درجه سختی</button>
+    </div>
+  </div>
+  <div id="modal-settings" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/80">
+    <div class="glass w-full max-w-md rounded-3xl p-6 border border-white/15">
+      <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-black">تنظیمات صدا، گرافیک و کنترل</h2><button data-close="modal-settings" class="w-8 h-8 rounded-full bg-white/10">✕</button></div>
+      <div class="space-y-4 text-sm">
+        <div><div class="flex justify-between text-xs font-bold mb-1"><span>حساسیت ماوس</span><span id="lbl-sens">1.0</span></div><input id="inp-sens" type="range" min="0.3" max="2.5" step="0.1" value="1.0" class="w-full accent-amber-400" /></div>
+        <div><div class="flex justify-between text-xs font-bold mb-1"><span>حجم صدا</span><span id="lbl-vol">70%</span></div><input id="inp-vol" type="range" min="0" max="1" step="0.05" value="0.7" class="w-full accent-amber-400" /></div>
+        <div><label class="block text-xs font-bold mb-1.5">کیفیت گرافیک (FPS)</label><select id="sel-gfx" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-white"><option value="perf" selected>Performance (بالاترین FPS)</option><option value="med">Medium</option><option value="high">High</option></select></div>
+        <button id="btn-save-settings" class="w-full py-3 rounded-xl bg-amber-400 text-slate-950 font-black">ذخیره و اعمال</button>
+      </div>
+    </div>
+  </div>
+  <div id="modal-records" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/80">
+    <div class="glass w-full max-w-md rounded-3xl p-6 border border-white/15">
+      <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-black">رکوردهای فرار</h2><button data-close="modal-records" class="w-8 h-8 rounded-full bg-white/10">✕</button></div>
+      <ul id="records-list" class="space-y-2 max-h-60 overflow-y-auto text-sm"></ul>
+      <button id="btn-clear-records" class="w-full mt-4 py-2 rounded-xl bg-red-950/70 text-red-200 text-xs font-bold border border-red-500/30
+
+">پاک‌کردن رکوردها</button>
+    </div>
+  </div>
+  <div id="modal-mp" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/80">
+    <div class="glass w-full max-w-md rounded-3xl p-6 border border-sky-400/30">
+      <div class="flex justify-between items-center mb-3"><h2 class="text-xl font-black text-sky-300">چندنفره آنلاین</h2><button data-close="modal-mp" class="w-8 h-8 rounded-full bg-white/10">✕</button></div>
+      <p class="text-xs text-slate-300 leading-relaxed mb-4 bg-slate-900/80 p-3 rounded-xl border border-white/10">کد اتاق را با رفیقتان یکی کنید. اگر بازی از سرور اجرا شده باشد، آدرس به‌طور خودکار وصل می‌شود.</p>
+      <div class="space-y-3">
+        <input id="mp-server" type="text" placeholder="آدرس سرور (خودکار یا wss://...)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/15 text-xs font-mono text-left" dir="ltr" />
+        <input id="mp-name" type="text" maxlength="16" placeholder="نام شما" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-sm" />
+        <button id="mp-create" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-sm">ساخت اتاق</button>
+        <div class="flex gap-2">
+          <input id="mp-code" type="text" maxlength="6" placeholder="کد اتاق" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-white/15 font-mono uppercase text-center" />
+          <button id="mp-join" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 font-bold text-sm">ورود</button>
+        </div>
+        <div id="mp-msg" class="hidden text-xs font-bold text-center p-2.5 rounded-xl"></div>
+      </div>
+    </div>
+  </div>
+  <div id="pause-menu" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/75">
+    <div class="glass w-full max-w-sm rounded-3xl p-6 text-center border border-white/15">
+      <h2 class="text-2xl font-black mb-4">توقف بازی</h2>
+      <div class="space-y-2.5">
+        <button id="btn-resume" class="w-full py-3 rounded-xl bg-amber-400 text-slate-950 font-black">ادامه</button>
+        <button id="btn-pause-settings" class="w-full py-2.5 rounded-xl bg-slate-800 font-bold text-sm">تنظیمات</button>
+        <button id="btn-restart" class="w-full py-2.5 rounded-xl bg-sky-700 font-bold text-sm">شروع مجدد</button>
+        <button id="btn-to-menu" class="w-full py-2.5 rounded-xl bg-slate-900 font-bold text-sm border border-white/10">منوی اصلی</button>
+      </div>
+    </div>
+  </div>
+  <div id="defeat-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-5 bg-black fade-in-black">
+    <div class="text-center max-w-xl">
+      <p class="text-red-400 text-sm font-bold tracking-widest mb-3">گرفتار شدید</p>
+      <h2 class="text-4xl md:text-6xl font-black text-white mb-8 leading-tight">«ما تو فرهنگ مشکل داریم»</h2>
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="btn-defeat-retry" class="px-8 py-3.5 rounded-2xl bg-red-600 hover:bg-red-500 font-black">تلاش دوباره</button>
+        <button id="btn-defeat-menu" class="px-8 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 font-bold">منوی اصلی</button>
+      </div>
+    </div>
+  </div>
+  <div id="victory-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-5 bg-slate-950/75">
+    <div class="glass rounded-3xl p-8 text-center max-w-md w-full border border-emerald-400/40">
+      <div class="text-4xl mb-3">❄️🚪</div>
+      <h2 class="text-3xl font-black text-emerald-300 mb-2">با موفقیت فرار کردید!</h2>
+      <p class="text-sm text-slate-200 mb-5">نمای بیرونی خانه را مشاهده می‌کنید.</p>
+      <div class="bg-slate-950/80 rounded-2xl p-4 mb-6 border border-white/10"><div class="text-xs text-slate-400">زمان تکمیل مأموریت</div><div id="victory-time" class="text-3xl font-black font-mono text-white mt-1">00:00</div></div>
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-victory-retry" class="w-full py-3 rounded-xl bg-emerald-400 text-slate-950 font-black">بازی مجدد</button>
+        <button id="btn-victory-menu" class="w-full py
+
+-2.5 rounded-xl bg-slate-800 font-bold">منوی اصلی</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const diagBanner=document.getElementById('diag-banner'),diagText=document.getElementById('diag-text');
+    document.getElementById('btn-diag-close').onclick=()=>diagBanner.classList.add('hidden');
+    function showDiag(m){diagText.textContent=m;diagBanner.classList.remove('hidden');}
+    const HAS_THREE=typeof window.THREE!=='undefined';
+    const IS_MOBILE_TOUCH=window.matchMedia('(pointer: coarse) and (hover: none)').matches&&('ontouchstart' in window);
+    if(IS_MOBILE_TOUCH)document.body.classList.add('touch-enabled');
+    const DIFF_CFG={easy:{label:'آسان',coldRate:0.042,enemySpeed:2.35,warmRate:0.5},normal:{label:'متوسط',coldRate:0.072,enemySpeed:3.15,warmRate:0.36},hard:{label:'سخت',coldRate:0.11,enemySpeed:3.95,warmRate:0.25}};
+    const GFX_CFG={perf:{shadows:false,shadowSize:512,fogDensity:0.018,label:'PERF'},med:{shadows:true,shadowSize:512,fogDensity:0.024,label:'MED'},high:{shadows:true,shadowSize:1024,fogDensity:0.03,label:'HIGH'}};
+    const DIALOGUES=['ما تو فرهنگ مشکل داریم!','بخاری رو روشن کردی که چی بشه؟!','بیا با هم کارشناسی صحبت کنیم!','چای داغ هم ریختی، پس کجایی؟'];
+    const settings={sensitivity:1,volume:0.7,gfx:'perf'};
+    const state={mode:'menu',difficulty:'normal',temp:37,coatsWorn:0,teasDrunk:0,heaterOn:false,hasKey:false,keyRoomName:'',exitUnlocking:false,exitUnlockTimer:0,enemyActive:false,isHiding:false,hidingTimer:0,breathTension:0,closetSeenRecently:false,closetSuspicionTimer:0,lastHidePos:null,lastHideYaw:0,lastHidePitch:0,elapsed:0,stepAcc:0,dialogueAt:0,saveAcc:0,mpRoom:null,victoryCamTimer:0};
+    const player={height:1.72,radius:0.34,pos:HAS_THREE?new THREE.Vector3(0,1.72,2.5):{x:0,y:1.72,z:2.5,set(x,y,z){this.x=x;this.y=y;this.z=z;}},velY:0,yaw:0,pitch:0,onGround:true,sprinting:false};
+    function toast(msg,type='info'){const box=document.getElementById('toast-box'),el=document.createElement('div');el.className=glass px-4 py-2.5 rounded-2xl border text-xs md:text-sm font-bold shadow-xl ${type==='ok'?'border-emerald-400/60 bg-emerald-950/90 text-emerald-100':type==='warn'?'border-amber-400/60 bg-amber-950/90 text-amber-100':'border-sky-400/50 bg-slate-900/90 text-slate-100'};el.textContent=msg;box.appendChild(el);setTimeout(()=>{el.style.opacity='0';el.style.transition='opacity 0.3s';setTimeout(()=>el.remove(),320);},2800);}
+    function fmtTime(s){return ${String(Math.floor(s/60)).padStart(2,'0')}:${String(Math.floor(s%60)).padStart(2,'0')};}
+    function sayDialogue(t){const b=document.getElementById('dialogue-box');document.getElementById('dialogue-text').textContent=t;b.classList.remove('hidden');state.dialogueAt=performance.now();clearTimeout(sayDialogue._t);sayDialogue._t=setTimeout(()=>b.classList.add('hidden'),3200);}
+    const audio={ctx:null,master:null,muffleFilter:null,loopTimer:null,loopType:null,init(){try{if(this.ctx)return;const C=window.AudioContext||window.webkitAudioContext;if(!C)return;this.ctx=new C();this.master=this.ctx.createGain();this.master.gain.value=settings.volume*0.35;this.muffleFilter=this.ctx.createBiquadFilter();this.muffleFilter.type='lowpass';this.muffleFilter.frequency.value=22000;this.master.connect(this.muffleFilter);this.muffleFilter.connect(this.ctx.destination);}catch{}},setVolume(v){settings.volume=v;if(this.master&&this.ctx)this.master.gain.setTargetAtTime(v*0.35,this.ctx.currentTime,0.05);},setMuffled(m){try{if(this.muffleFilter&&this.ctx)this.muffleFilter.frequency.setTargetAtTime(m?420:22000,this.ctx.currentTime,0.12);}catch{}},tone(f,d,t='sine',g=0.12,s=null){try{this.init();if(!this.ctx||!this.master)return;if(this.ctx.state==='suspended')this.ctx.resume();const n=this.ctx.currentTime,o=this.ctx.createOscillator(),gn=this.ctx.createGain();o.type=t;o.frequency.setValueAtTime(f,n);if(s)o.frequency.exponentialRampToValueAtTime(s,n+d);gn.gain.setValueAtTime(g,n);gn.gain.exponentialRampToValueAtTime(0.001,n+d);o.connect(gn).connect(this.master);o.start(n);o.stop(n+d+0.02);}catch{}},step(){this.tone(95+Math.random()*22,0.07,'tria
+
+ngle',0.08,52);},door(){this.tone(175,0.18,'sawtooth',0.08,70);},pickup(){this.tone(520,0.14,'sine',0.12,780);},tea(){this.tone(360,0.25,'sine',0.09,540);},heater(){this.tone(110,0.55,'sawtooth',0.14,240);},win(){[523,659,784,1046].forEach((f,i)=>setTimeout(()=>this.tone(f,0.28,'triangle',0.14),i*110));},lose(){[311,277,233,185].forEach((f,i)=>setTimeout(()=>this.tone(f,0.35,'sawtooth',0.13),i*140));},stopLoop(){clearInterval(this.loopTimer);this.loopTimer=null;this.loopType=null;},setLoop(tp){if(this.loopType===tp)return;this.stopLoop();this.loopType=tp;if(tp==='menu'){let i=0;const n=[220,261,329,293];this.loopTimer=setInterval(()=>this.tone(n[i++%n.length],0.55,'sine',0.05),750);}else if(tp==='chase'){let i=0;const n=[146,146,174,130];this.loopTimer=setInterval(()=>this.tone(n[i++%n.length],0.16,'sawtooth',0.08),260);}}};
+    function makeWoodTex(){const c=document.createElement('canvas');c.width=128;c.height=128;const g=c.getContext('2d');g.fillStyle='#6b442a';g.fillRect(0,0,128,128);g.fillStyle='#53331e';for(let y=0;y<128;y+=16)g.fillRect(0,y,128,2);return HAS_THREE?new THREE.CanvasTexture(c):null;}
+    function makeRugTex(){const c=document.createElement('canvas');c.width=256;c.height=256;const g=c.getContext('2d');g.fillStyle='#7f1d1d';g.fillRect(0,0,256,256);g.strokeStyle='#d97706';g.lineWidth=14;g.strokeRect(14,14,228,228);g.fillStyle='#b45309';g.beginPath();g.ellipse(128,128,56,38,0,0,Math.PI*2);g.fill();return HAS_THREE?new THREE.CanvasTexture(c):null;}
+    const shell=document.getElementById('viewport-shell'),canvas=document.getElementById('game-canvas');
+    let webglReady=false,scene,camera,renderer,dirLight,heaterLight,wallMat,trimMat,floorMat,flameMat,keyGroup,keyMesh,keyLight,enemy,buddyMesh;
+    const coatMeshes=[],teaCups=[],colliders=[],interactables=[];
+    function initThreeSafe(){if(!HAS_THREE){showDiag('Three.js بارگذاری نشد.');return;}try{renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));scene=new THREE.Scene();scene.background=new THREE.Color('#0c1424');scene.fog=new THREE.FogExp2('#0c1424',0.018);camera=new THREE.PerspectiveCamera(72,16/9,0.08,80);camera.rotation.order='YXZ';scene.add(new THREE.HemisphereLight('#93b4e0','#3a2b20',0.95));dirLight=new THREE.DirectionalLight('#bfd6f6',0.95);dirLight.position.set(-4,7,-8);scene.add(dirLight);heaterLight=new THREE.PointLight('#ff7b1c',0,14);heaterLight.position.set(0,0.85,-5.2);scene.add(heaterLight);wallMat=new THREE.MeshLambertMaterial({color:'#cbd5e1'});trimMat=new THREE.MeshLambertMaterial({map:makeWoodTex()});floorMat=new THREE.MeshLambertMaterial({map:makeWoodTex(),color:'#9a7556'});webglReady=true;}catch(e){showDiag('WebGL در دسترس نیست.');}}
+    function syncViewportSize(){const w=Math.max(1,shell.clientWidth||window.innerWidth),h=Math.max(1,shell.clientHeight||window.innerHeight);if(webglReady&&renderer&&camera){camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}}
+    function addCol(a,b,c,d){colliders.push({minX:a,maxX:b,minZ:c,maxZ:d,active:true});}
+    function resCol(p,r){for(let i=0;i<colliders.length;i++){const b=colliders[i];if(!b.active)continue;const cx=Math.max(b.minX,Math.min(p.x,b.maxX)),cz=Math.max(b.minZ,Math.min(p.z,b.maxZ)),dx=p.x-cx,dz=p.z-cz,d2=dx*dx+dz*dz;if(d2<r*r){const d=Math.sqrt(d2)||0.0001;p.x+=(dx/d)*(r-d);p.z+=(dz/d)*(r-d);}}}
+    const CLOSET={x:6.35,z:4.95,ex:6.35,ez:5.75};
+    const KEY_ROOMS=[{n:'پذیرایی',c:[[-2.1,0.85,-2.6],[2.2,0.85,-2.4]]},{n:'آشپزخانه',c:[[-6.2,1.05,1.8],[-7.4,0.85,-2.2]]},{n:'اتاق خواب',c:[[7.6,0.95,-3.5],[6.1,0.85,-0.8]]}];
+    function buildWorld(){
+      if(!webglReady)return;
+      const box=(w,h,d,x,y,z,m,col=true)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);scene.add(o);if(col)addCol(x-w/2,x+w/2,z-d/2,z+d/2);return o;};
+      const fl=new THREE.Mesh(new THREE.PlaneGeometry(19.2,12.8),floorMat);fl.rotation.x=-Math.PI/2;scene.add(fl);
+      const rg=new THREE.Mesh(new THREE.PlaneGeometry(5.8,4.4),new THREE.MeshLambertMaterial({map:makeRugTex()}));rg.r
+
+otation.x=-Math.PI/2;rg.position.set(0,0.02,-0.5);scene.add(rg);
+      box(18.8,3.3,0.3,0,1.65,-6.1,wallMat);box(8.7,3.3,0.3,-5.05,1.65,6.1,wallMat);box(8.7,3.3,0.3,5.05,1.65,6.1,wallMat);
+      box(0.3,3.3,12.2,-9.4,1.65,0,wallMat);box(0.3,3.3,12.2,9.4,1.65,0,wallMat);
+      box(0.26,3.3,12.2,-3.8,1.65,0,wallMat);box(0.26,3.3,4.7,3.8,1.65,-3.75,wallMat);box(0.26,3.3,6.1,3.8,1.65,3.05,wallMat);
+      box(1.2,0.78,0.38,0,0.39,-5.65,new THREE.MeshLambertMaterial({color:'#94a3b8'}));
+      flameMat=new THREE.MeshBasicMaterial({color:'#ff6a00',transparent:true,opacity:0});
+      const flm=new THREE.Mesh(new THREE.BoxGeometry(0.82,0.26,0.06),flameMat);flm.position.set(0,0.36,-5.44);scene.add(flm);
+      interactables.push({id:'heater',label:'روشن‌کردن بخاری پذیرایی',pos:new THREE.Vector3(0,0.7,-5.3),maxDist:2.8,active:true,run:turnOnHeater});
+      [[-6.2,0.85,1.8],[-8.5,0.97,-0.5]].forEach(([x,y,z],i)=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.065,0.13,12),new THREE.MeshLambertMaterial({color:'#f8fafc'}));c.position.set(x,y,z);scene.add(c);teaCups.push(c);interactables.push({id:'tea_'+i,label:'نوشیدن چای داغ',pos:c.position,maxDist:2.5,active:true,run:()=>drinkTea(i)});});
+      [[6.1,1,-0.8],[5.4,1,3.8],[7.2,1,4.4]].forEach(([x,y,z],i)=>{const c=box(0.5,0.8,0.2,x,y,z,new THREE.MeshLambertMaterial({color:'#334155'}),false);coatMeshes.push(c);interactables.push({id:'coat_'+i,label:'پوشیدن کاپشن گرم',pos:c.position,maxDist:2.6,active:true,run:()=>wearCoat(i)});});
+      box(1.56,2.32,0.9,CLOSET.x,1.16,CLOSET.z,new THREE.MeshLambertMaterial({color:'#3b2618'}),true);
+      interactables.push({id:'closet_hide',get label(){return state.isHiding?'خروج از کمد':'قایم‌شدن در کمد';},pos:new THREE.Vector3(CLOSET.ex,1.1,CLOSET.ez),maxDist:2.7,active:true,run:toggleHide});
+      keyGroup=new THREE.Group();keyGroup.visible=false;keyMesh=new THREE.Mesh(new THREE.TorusGeometry(0.1,0.03,8,16),new THREE.MeshBasicMaterial({color:'#facc15'}));keyLight=new THREE.PointLight('#facc15',0,5);keyGroup.add(keyMesh,keyLight);scene.add(keyGroup);
+      interactables.push({id:'key',label:'برداشتن کلید در اصلی',pos:new THREE.Vector3(),maxDist:2.6,active:false,run:pickupKey});
+      interactables.push({id:'door_exit',get label(){return state.hasKey?'بازکردن در اصلی و فرار':'در قفل است (نیاز به کلید)';},pos:new THREE.Vector3(0,1.1,5.7),maxDist:3,active:true,run:()=>{if(!state.hasKey){toast('اول بخاری را روشن کنید و کلید را پیدا کنید!','warn');audio.door();return;}triggerVictory();}});
+      enemy=new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.32,1.75,10),new THREE.MeshLambertMaterial({color:'#1e293b'}));enemy.visible=false;enemy.position.set(0,0.88,5.2);scene.add(enemy);
+      buddyMesh=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.28,1.65,10),new THREE.MeshLambertMaterial({color:'#38bdf8'}));buddyMesh.visible=false;scene.add(buddyMesh);
+    }
+    function wearCoat(i){if(!coatMeshes[i]?.visible)return;coatMeshes[i].visible=false;interactables.find(x=>x.id==='coat_'+i).active=false;state.coatsWorn++;audio.pickup();toast(کاپشن پوشیده شد (${state.coatsWorn}/3),'ok');updateHUD();}
+    function drinkTea(i){if(!teaCups[i]?.visible)return;teaCups[i].visible=false;interactables.find(x=>x.id==='tea_'+i).active=false;state.teasDrunk++;state.temp=Math.min(37,state.temp+1.4);audio.tea();toast('چای داغ نوشیدید!','ok');updateHUD();}
+    function turnOnHeater(){if(state.heaterOn)return;state.heaterOn=true;if(flameMat)flameMat.opacity=0.95;if(heaterLight)heaterLight.intensity=3.2;document.getElementById('warm-vignette').style.opacity='1';audio.heater();const r=KEY_ROOMS[Math.floor(Math.random()*KEY_ROOMS.length)],sp=r.c[Math.floor(Math.random()*r.c.length)];state.keyRoomName=r.n;if(keyGroup){keyGroup.position.set(sp[0],sp[1],sp[2]);keyGroup.visible=true;}if(keyLight)keyLight.intensity=1.6;const ki=interactables.find(x=>x.id==='key');if(ki){ki.pos.set(sp[0],sp[1],sp[2]);ki.active=true;}state.enemyActive=true;if(enemy){enemy.visible=true;enemy.position.set(0,0.88,5.2);}audio.setLoop('chase');sayDialogue(DIALOGUES[0]);toast(`بخاری روشن شد! کلید در «${r.n
+
+}» است.`,'warn');updateHUD();}
+    function pickupKey(){if(state.hasKey)return;state.hasKey=true;if(keyGroup)keyGroup.visible=false;if(keyLight)keyLight.intensity=0;const ki=interactables.find(x=>x.id==='key');if(ki)ki.active=false;audio.pickup();toast('کلید برداشته شد! به در اصلی بروید.','ok');updateHUD();}
+    function toggleHide(){if(!state.isHiding){state.lastHidePos={x:CLOSET.ex,z:CLOSET.ez};state.isHiding=true;player.pos.set(CLOSET.x,1.52,CLOSET.z+0.15);audio.setMuffled(true);toast('در کمد مخفی شدید.','ok');}else{state.isHiding=false;audio.setMuffled(false);if(state.lastHidePos)player.pos.set(state.lastHidePos.x,player.height,state.lastHidePos.z);toast('از کمد خارج شدید.');}updateHUD();}
+    function nearest(){let b=null,bd=999;for(const it of interactables){if(!it.active)continue;const d=Math.hypot(player.pos.x-it.pos.x,player.pos.z-it.pos.z);if(d<=it.maxDist&&d<bd){b=it;bd=d;}}return b;}
+    function interact(){const it=nearest();if(it)it.run();}
+    function updateHUD(){document.getElementById('hud-temp').textContent=${state.temp.toFixed(1)}°C;document.getElementById('hud-temp-bar').style.width=${Math.max(0,Math.min(100,((state.temp-30)/7)*100))}%;document.getElementById('hud-time').textContent=fmtTime(state.elapsed);document.getElementById('hud-diff').textContent=DIFF_CFG[state.difficulty].label;document.getElementById('badge-coat').textContent=کاپشن ${state.coatsWorn}/3;document.getElementById('badge-tea').textContent=چای ${state.teasDrunk}/2;document.getElementById('badge-heater').textContent=state.heaterOn?'روشن ✓':'خاموش';document.getElementById('badge-key').textContent=state.hasKey?'دارید ✓':(state.heaterOn?'در خانه':'قفل');}
+    function resetWorld(){state.temp=37;state.coatsWorn=0;state.teasDrunk=0;state.heaterOn=false;state.hasKey=false;state.enemyActive=false;state.isHiding=false;state.elapsed=0;player.pos.set(0,player.height,2.5);player.yaw=0;player.pitch=0;coatMeshes.forEach(m=>m.visible=true);teaCups.forEach(m=>m.visible=true);if(keyGroup)keyGroup.visible=false;if(enemy)enemy.visible=false;if(flameMat)flameMat.opacity=0;if(heaterLight)heaterLight.intensity=0;interactables.forEach(i=>i.active=i.id!=='key');}
+    function startGame(){audio.init();audio.stopLoop();resetWorld();syncViewportSize();state.mode='playing';['main-menu','pause-menu','defeat-screen','victory-screen'].forEach(id=>document.getElementById(id).classList.add('hidden'));document.getElementById('hud').classList.remove('hidden');document.getElementById('crosshair').classList.remove('hidden');if(IS_MOBILE_TOUCH)document.getElementById('touch-controls').classList.add('active-touch');try{canvas.requestPointerLock?.();}catch{}updateHUD();}
+    function togglePause(){if(state.mode==='playing'){state.mode='paused';document.getElementById('pause-menu').classList.remove('hidden');document.exitPointerLock?.();}else if(state.mode==='paused'){state.mode='playing';document.getElementById('pause-menu').classList.add('hidden');try{canvas.requestPointerLock?.();}catch{}}}
+    function triggerDefeat(){state.mode='defeat';audio.lose();document.exitPointerLock?.();['hud','crosshair'].forEach(id=>document.getElementById(id).classList.add('hidden'));document.getElementById('defeat-screen').classList.remove('hidden');}
+    function triggerVictory(){state.mode='victory';audio.win();document.exitPointerLock?.();['hud','crosshair'].forEach(id=>document.getElementById(id).classList.add('hidden'));document.getElementById('victory-time').textContent=fmtTime(state.elapsed);document.getElementById('victory-screen').classList.remove('hidden');}
+    function toMenu(){state.mode='menu';audio.setLoop('menu');document.exitPointerLock?.();['hud','crosshair','pause-menu','defeat-screen','victory-screen'].forEach(id=>document.getElementById(id).classList.add('hidden'));document.getElementById('main-menu').classList.remove('hidden');}
+    document.getElementById('btn-start').onclick=startGame;
+    document.getElementById('btn-levels').onclick=()=>document.getElementById('modal-levels').classList.remove('hidden');
+    document.getElementById('btn-levels-play').oncli
+
+ck=()=>{document.getElementById('modal-levels').classList.add('hidden');startGame();};
+    document.getElementById('btn-settings').onclick=()=>document.getElementById('modal-settings').classList.remove('hidden');
+    document.getElementById('btn-pause-settings').onclick=()=>document.getElementById('modal-settings').classList.remove('hidden');
+    document.getElementById('btn-save-settings').onclick=()=>{settings.sensitivity=parseFloat(document.getElementById('inp-sens').value);audio.setVolume(parseFloat(document.getElementById('inp-vol').value));document.getElementById('modal-settings').classList.add('hidden');toast('ذخیره شد','ok');};
+    document.getElementById('btn-records').onclick=()=>document.getElementById('modal-records').classList.remove('hidden');
+    document.getElementById('btn-mp').onclick=()=>document.getElementById('modal-mp').classList.remove('hidden');
+    document.getElementById('btn-exit').onclick=()=>toast('برای خروج تب مرورگر را ببندید.');
+    document.getElementById('btn-hud-pause').onclick=togglePause;
+    document.getElementById('btn-resume').onclick=togglePause;
+    document.getElementById('btn-restart').onclick=startGame;
+    document.getElementById('btn-to-menu').onclick=toMenu;
+    document.getElementById('btn-defeat-retry').onclick=startGame;
+    document.getElementById('btn-defeat-menu').onclick=toMenu;
+    document.getElementById('btn-victory-retry').onclick=startGame;
+    document.getElementById('btn-victory-menu').onclick=toMenu;
+    document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.close).classList.add('hidden'));
+    const mpClientId='p_'+Math.random().toString(36).slice(2,8);let mpSocket=null,mpConnected=false,mpLastSync=0;
+    const mpFeedback=(t,e)=>{const m=document.getElementById('mp-msg');m.classList.remove('hidden');m.className=text-xs font-bold text-center p-2.5 rounded-xl border ${e?'bg-red-950/70 border-red-500/40 text-red-200':'bg-emerald-950/70 border-emerald-500/40 text-emerald-200'};m.textContent=t;};
+    function connectMP(url,code,name){try{if(mpSocket)mpSocket.close();}catch{}mpConnected=false;if(!url){mpFeedback(اتاق ${code} تنظیم شد.,false);return;}try{mpSocket=new WebSocket(url);}catch{mpFeedback('آدرس نامعتبر است.',true);return;}mpSocket.onopen=()=>{mpConnected=true;mpSocket.send(JSON.stringify({type:'join',room:code,name}));mpFeedback(متصل به اتاق ${code}!,false);toast(متصل شد: ${code},'ok');};mpSocket.onmessage=ev=>{try{const msg=JSON.parse(ev.data);if(msg.type==='state'&&msg.playerId!==mpClientId&&buddyMesh){buddyMesh.visible=true;buddyMesh.position.set(Number(msg.x)||0,0.85,Number(msg.z)||0);if(msg.heaterOn&&!state.heaterOn)turnOnHeater();}}catch{}};mpSocket.onerror=()=>{mpConnected=false;mpFeedback('خطا در اتصال.',true);};}
+    function applyMP(code){const u=document.getElementById('mp-server').value.trim(),n=document.getElementById('mp-name').value.trim()||'بازیکن';state.mpRoom=code;document.getElementById('hud-mp-badge').classList.remove('hidden');document.getElementById('hud-room-code').textContent=code;connectMP(u,code,n);setTimeout(()=>document.getElementById('modal-mp').classList.add('hidden'),900);}
+    try{document.getElementById('mp-server').value=(location.protocol==='http:'||location.protocol==='https:')&&location.host?${location.protocol==='https:'?'wss:':'ws:'}//${location.host}:'';}catch{}
+    document.getElementById('mp-create').onclick=()=>applyMP(Math.random().toString(36).slice(2,7).toUpperCase());
+    document.getElementById('mp-join').onclick=()=>{const c=document.getElementById('mp-code').value.trim().toUpperCase();if(c.length<4){mpFeedback('کد معتبر نیست.',true);return;}applyMP(c);};
+    const keys={};
+    window.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Escape'&&(state.mode==='playing'||state.mode==='paused'))togglePause();if(e.code==='KeyE'&&state.mode==='playing')interact();});
+    window.addEventListener('keyup',e=>keys[e.code]=false);
+    window.addEventListener('mousemove',e=>{if(state.mode!=='playing'||document.pointerLockElement!==canvas)return;const s
+
+=0.0022*settings.sensitivity;player.yaw-=e.movementX*s;player.pitch=Math.max(-1.25,Math.min(1.25,player.pitch-e.movementY*s));});
+    canvas.addEventListener('click',()=>{if(state.mode==='playing'&&document.pointerLockElement!==canvas)try{canvas.requestPointerLock?.();}catch{}});
+    let last=performance.now(),fa=0,ff=0;
+    function tick(now){
+      requestAnimationFrame(tick);
+      const dt=Math.min(0.05,(now-last)/1000);last=now;
+      fa+=dt;ff++;if(fa>=0.6){document.getElementById('fps-badge').textContent=FPS: ${Math.round(ff/fa)};fa=0;ff=0;}
+      if(state.mode==='playing'){
+        state.elapsed+=dt;const cfg=DIFF_CFG[state.difficulty];
+        state.temp=state.heaterOn?Math.min(37,state.temp+cfg.warmRate*dt):Math.max(30,state.temp-cfg.coldRate*Math.max(0.25,1-state.coatsWorn*0.24)*dt);
+        const sp=(keys.ShiftLeft||keys.ShiftRight?5:3.3),f=(keys.KeyW?1:0)-(keys.KeyS?1:0),st=(keys.KeyD?1:0)-(keys.KeyA?1:0),sy=Math.sin(player.yaw),cy=Math.cos(player.yaw),mx=-sy*f+cy*st,mz=-cy*f-sy*st,mg=Math.hypot(mx,mz);
+        if(!state.isHiding&&mg>0.01){player.pos.x+=(mx/mg)*sp*dt;player.pos.z+=(mz/mg)*sp*dt;resCol(player.pos,player.radius);}
+        const nr=nearest(),pr=document.getElementById('interact-prompt');if(nr){pr.classList.remove('hidden');document.getElementById('interact-label').textContent=nr.label;}else pr.classList.add('hidden');
+        if(state.enemyActive&&enemy&&!state.isHiding){const dx=player.pos.x-enemy.position.x,dz=player.pos.z-enemy.position.z,d=Math.hypot(dx,dz)||1;enemy.position.x+=(dx/d)*cfg.enemySpeed*dt;enemy.position.z+=(dz/d)*cfg.enemySpeed*dt;if(d<1.0)triggerDefeat();}
+        if(state.mpRoom&&mpSocket&&mpConnected&&mpSocket.readyState===WebSocket.OPEN&&now-mpLastSync>100){mpLastSync=now;mpSocket.send(JSON.stringify({type:'state',playerId:mpClientId,room:state.mpRoom,x:player.pos.x,z:player.pos.z,yaw:player.yaw,heaterOn:state.heaterOn}));}
+        updateHUD();
+      }
+      if(webglReady&&renderer&&scene&&camera){if(state.mode==='menu'){const t=now*0.00022;camera.position.set(Math.sin(t)*3.1,1.85,Math.cos(t)*2.7);camera.lookAt(0,1.05,-2.8);}else if(state.mode==='playing'){camera.position.set(player.pos.x,player.pos.y,player.pos.z);camera.rotation.order='YXZ';camera.rotation.y=player.yaw;camera.rotation.x=player.pitch;}renderer.render(scene,camera);}
+    }
+    initThreeSafe();buildWorld();syncViewportSize();window.addEventListener('resize',syncViewportSize);requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
+```
